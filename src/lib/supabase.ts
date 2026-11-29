@@ -1,19 +1,34 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const cloudUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
-const anon = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? "";
+type RuntimeSupabase = { url?: string; anon?: string };
+
+function readRuntime(): { url: string; anon: string } {
+  const injected =
+    typeof window !== "undefined"
+      ? (window as Window & { __SENTINEL_SUPABASE__?: RuntimeSupabase })
+          .__SENTINEL_SUPABASE__
+      : undefined;
+  const url = (injected?.url || (import.meta.env.VITE_SUPABASE_URL as string | undefined) || "").trim();
+  const anon = (injected?.anon || (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || "").trim();
+  return { url, anon };
+}
+
+const { url: cloudUrl, anon } = readRuntime();
+const useLocalProxy =
+  typeof window !== "undefined" &&
+  (import.meta.env.DEV ||
+    Boolean(
+      (window as Window & { __SENTINEL_SUPABASE__?: RuntimeSupabase }).__SENTINEL_SUPABASE__
+        ?.url,
+    ));
 
 /**
- * En desarrollo (Vite) las llamadas van a http://localhost:PORT/api/supabase
- * y el proxy las reenvía a Supabase → misma origen, sin CORS.
- * supabase-js exige URL absoluta http(s); no acepta rutas relativas.
+ * En desarrollo y en la app de Ubuntu las llamadas van a /api/supabase
+ * y el proceso local las reenvía a Supabase (sin CORS).
  */
 function resolveSupabaseUrl(): string {
   if (!cloudUrl) return "";
-  if (import.meta.env.DEV && typeof window !== "undefined") {
-    return `${window.location.origin}/api/supabase`;
-  }
-  // SSR / build sin window: URL real
+  if (useLocalProxy) return `${window.location.origin}/api/supabase`;
   return cloudUrl.replace(/\/$/, "");
 }
 
