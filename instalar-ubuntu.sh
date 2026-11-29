@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Construye el .deb e instala Sentinel HQ en Ubuntu / Debian.
+# Vite en producción NO lee .env.development (eso solo lo usa npm run dev).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,6 +15,29 @@ if [ "$MAJOR" -lt 20 ]; then
   exit 1
 fi
 
+set -a
+for f in .env .env.local .env.development .env.development.local .env.production .env.production.local; do
+  if [ -f "$f" ]; then
+    # shellcheck disable=SC1090
+    . "./$f"
+    echo "==> cargado $f"
+  fi
+done
+set +a
+
+if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
+  echo ""
+  echo "Faltan VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY."
+  echo "npm run dev las tenia en un archivo que git no sube."
+  echo "Creá ~/app-empresarial/.env con estas dos líneas (las mismas de antes) y volvé a correr:"
+  echo ""
+  echo "  VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co"
+  echo "  VITE_SUPABASE_ANON_KEY=tu-anon-key"
+  echo ""
+  exit 1
+fi
+
+echo "==> Supabase se va a incluir en el instalador"
 echo "==> npm install"
 npm install
 
@@ -30,5 +54,5 @@ echo "==> instalando $DEB"
 sudo dpkg -i "$DEB" || sudo apt-get install -f -y
 
 echo ""
-echo "Listo. Sentinel HQ quedo instalado."
+echo "Listo. Sentinel HQ quedo instalado con Supabase."
 echo "Abrilo desde el menu de aplicaciones o con: sentinel-hq"
