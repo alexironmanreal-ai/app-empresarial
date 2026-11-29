@@ -10,7 +10,6 @@ const fs = require("fs");
 const os = require("os");
 const { URL } = require("url");
 
-// Ubuntu empaquetado: el sandbox SUID y la GPU suelen matar el proceso al instante.
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("no-sandbox");
   app.commandLine.appendSwitch("disable-setuid-sandbox");
@@ -20,6 +19,7 @@ if (process.platform === "linux") {
 }
 
 const CRASH_LOG = path.join(os.homedir(), "sentinel-hq-crash.log");
+const SUPABASE_ENV = path.join(os.homedir(), ".config", "sentinel-hq", "supabase.env");
 
 function logCrash(label, err) {
   try {
@@ -32,6 +32,58 @@ function logCrash(label, err) {
 
 process.on("uncaughtException", (err) => logCrash("uncaughtException", err));
 process.on("unhandledRejection", (err) => logCrash("unhandledRejection", err));
+
+function parseEnvText(text) {
+  const out = {};
+  for (const line of String(text).split(/\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith("#")) continue;
+    const eq = t.indexOf("=");
+    if (eq <= 0) continue;
+    let key = t.slice(0, eq).trim();
+    if (key.startsWith("export ")) key = key.slice(7).trim();
+    let value = t.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+function loadSupabaseConfig() {
+  let url = (process.env.VITE_SUPABASE_URL || "").trim();
+  let anon = (process.env.VITE_SUPABASE_ANON_KEY || "").trim();
+  try {
+    if (fs.existsSync(SUPABASE_ENV)) {
+      const parsed = parseEnvText(fs.readFileSync(SUPABASE_ENV, "utf8"));
+      if (parsed.VITE_SUPABASE_URL) url = parsed.VITE_SUPABASE_URL.trim();
+      if (parsed.VITE_SUPABASE_ANON_KEY) anon = parsed.VITE_SUPABASE_ANON_KEY.trim();
+    }
+  } catch (err) {
+    logCrash("supabase.env", err);
+  }
+  return { url, anon };
+}
+
+function injectSupabase(html) {
+  const cfg = loadSupabaseConfig();
+  const tag = `<script>window.__SENTINEL_SUPABASE__=${JSON.stringify({
+    url: cfg.url,
+    anon: cfg.anon,
+  })};</script>`;
+  if (html.includes("</head>")) return html.replace("</head>", `${tag}</head>`);
+  return tag + html;
+}
+
+function sendHtml(res, buf) {
+  const html = injectSupabase(Buffer.isBuffer(buf) ? buf.toString("utf8") : String(buf));
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
 
 const isDev = !app.isPackaged;
 const DIST = path.join(__dirname, "..", "dist");
@@ -114,6 +166,10 @@ function serveStatic(req, res) {
 
   fs.readFile(filePath, (err, data) => {
     if (!err) {
+      if (path.extname(filePath).toLowerCase() === ".html") {
+        sendHtml(res, data);
+        return;
+      }
       res.writeHead(200, { "Content-Type": contentType(filePath) });
       res.end(data);
       return;
@@ -125,8 +181,7 @@ function serveStatic(req, res) {
         res.end("Not found. ¿Corriste vite build?");
         return;
       }
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(html);
+      sendHtml(res, html);
     });
   });
 }
@@ -135,6 +190,16 @@ function createLocalServer() {
   return new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       const url = req.url || "/";
+      if (url.startsWith("/api/supabase")) {
+        const cfg = loadSupabaseConfig();
+        if (!cfg.url) {
+          res.writeHead(500, { "Content-Type": "text/plain" });
+          res.end("Supabase no configurado");
+          return;
+        }
+        proxyRequest(req, res, cfg.url, "/api/supabase");
+        return;
+      }
       for (const [prefix, target] of Object.entries(PROXIES)) {
         if (url.startsWith(prefix)) {
           proxyRequest(req, res, target, prefix);
