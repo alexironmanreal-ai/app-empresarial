@@ -7,6 +7,9 @@
   "author": "Sentinel",
   "main": "electron/main.cjs",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite --host --port 8080",
     "build": "vite build",
@@ -21,7 +24,8 @@
     "electron:build:dir:linux": "vite build && electron-builder --linux --dir",
     "dist:win": "vite build && electron-builder --win nsis portable",
     "dist:linux": "vite build && electron-builder --linux AppImage deb",
-    "dist:all": "vite build && electron-builder --win nsis portable --linux AppImage deb"
+    "dist:all": "vite build && electron-builder --win nsis portable --linux AppImage deb",
+    "instalar:ubuntu": "bash instalar-ubuntu.sh"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
