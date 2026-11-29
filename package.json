@@ -1,7 +1,7 @@
 {
   "name": "sentinel-hq",
   "productName": "SentinelHQ",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "private": true,
   "description": "Sentinel HQ — escritorio del CEO",
   "author": "Sentinel",
@@ -16,15 +16,9 @@
     "preview": "vite preview --port 8080",
     "electron:dev": "concurrently -k \"vite --host --port 8080\" \"wait-on http://localhost:8080 && electron . --no-sandbox\"",
     "electron:build": "vite build && electron-builder --win",
-    "electron:build:linux": "vite build && electron-builder --linux",
-    "electron:build:all": "vite build && electron-builder --win --linux",
-    "electron:installer": "vite build && electron-builder --win nsis",
-    "electron:installer:linux": "vite build && electron-builder --linux AppImage deb",
-    "electron:build:dir": "vite build && electron-builder --win --dir",
-    "electron:build:dir:linux": "vite build && electron-builder --linux --dir",
-    "dist:win": "vite build && electron-builder --win nsis portable",
-    "dist:linux": "vite build && electron-builder --linux AppImage deb",
-    "dist:all": "vite build && electron-builder --win nsis portable --linux AppImage deb",
+    "electron:build:linux": "vite build && electron-builder --linux deb",
+    "electron:installer:linux": "vite build && electron-builder --linux deb",
+    "dist:linux": "vite build && electron-builder --linux deb",
     "instalar:ubuntu": "bash instalar-ubuntu.sh"
   },
   "dependencies": {
@@ -62,7 +56,6 @@
     "productName": "SentinelHQ",
     "executableName": "sentinel-hq",
     "copyright": "Copyright © Sentinel",
-    "afterPack": "build/after-pack.cjs",
     "directories": {
       "output": "release"
     },
@@ -71,25 +64,8 @@
       "electron/**/*",
       "package.json"
     ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        },
-        {
-          "target": "portable",
-          "arch": ["x64"]
-        }
-      ],
-      "artifactName": "${productName}-Setup-${version}.${ext}"
-    },
     "linux": {
       "target": [
-        {
-          "target": "AppImage",
-          "arch": ["x64"]
-        },
         {
           "target": "deb",
           "arch": ["x64"]
@@ -109,21 +85,6 @@
         "Categories": "Office;Finance;",
         "StartupWMClass": "sentinel-hq"
       }
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Sentinel HQ",
-      "installerIcon": null,
-      "uninstallerIcon": null,
-      "deleteAppDataOnUninstall": false,
-      "runAfterFinish": true
-    },
-    "portable": {
-      "artifactName": "${productName}-Portable-${version}.${ext}"
     }
   }
 }
