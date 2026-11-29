@@ -2,18 +2,36 @@
  * Sentinel HQ — proceso principal Electron
  * Sirve el build de Vite, proxea APIs y expone widget flotante anclado.
  */
-const { app, BrowserWindow, shell, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, shell, ipcMain, screen, dialog } = require("electron");
 const path = require("path");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
+const os = require("os");
 const { URL } = require("url");
 
-// Linux empaquetado: evita crash de chrome-sandbox / zygote si el SUID no está bien
+// Ubuntu empaquetado: el sandbox SUID y la GPU suelen matar el proceso al instante.
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("no-sandbox");
+  app.commandLine.appendSwitch("disable-setuid-sandbox");
   app.commandLine.appendSwitch("disable-gpu-sandbox");
+  app.commandLine.appendSwitch("disable-dev-shm-usage");
+  app.disableHardwareAcceleration();
 }
+
+const CRASH_LOG = path.join(os.homedir(), "sentinel-hq-crash.log");
+
+function logCrash(label, err) {
+  try {
+    const detail = err && err.stack ? err.stack : String(err);
+    fs.appendFileSync(CRASH_LOG, `[${new Date().toISOString()}] ${label}\n${detail}\n\n`);
+  } catch {
+    /* ignore */
+  }
+}
+
+process.on("uncaughtException", (err) => logCrash("uncaughtException", err));
+process.on("unhandledRejection", (err) => logCrash("unhandledRejection", err));
 
 const isDev = !app.isPackaged;
 const DIST = path.join(__dirname, "..", "dist");
@@ -75,7 +93,9 @@ function proxyRequest(req, res, targetBase, stripPrefix) {
     },
   );
   upstream.on("error", (err) => {
-    res.writeHead(502, { "Content-Type": "text/plain" });
+    if (!res.headersSent) {
+      res.writeHead(502, { "Content-Type": "text/plain" });
+    }
     res.end("Proxy error: " + err.message);
   });
   req.pipe(upstream);
@@ -98,7 +118,6 @@ function serveStatic(req, res) {
       res.end(data);
       return;
     }
-    // SPA fallback
     const index = path.join(DIST, "index.html");
     fs.readFile(index, (err2, html) => {
       if (err2) {
@@ -156,6 +175,20 @@ function broadcastWidgetState() {
   }
 }
 
+function attachCrashGuards(win, label) {
+  win.webContents.on("render-process-gone", (_e, details) => {
+    logCrash(`${label} render-process-gone`, details);
+    if (!win.isDestroyed()) {
+      win.loadURL(label === "widget" ? `${appBaseUrl()}/widget` : appBaseUrl()).catch((err) => {
+        logCrash(`${label} reload`, err);
+      });
+    }
+  });
+  win.webContents.on("did-fail-load", (_e, code, desc, url) => {
+    logCrash(`${label} did-fail-load ${code} ${url}`, desc);
+  });
+}
+
 function createWidgetWindow() {
   if (widgetWindow && !widgetWindow.isDestroyed()) {
     widgetWindow.show();
@@ -165,7 +198,7 @@ function createWidgetWindow() {
   }
 
   const display = screen.getPrimaryDisplay();
-  const { width: sw, height: sh } = display.workAreaSize;
+  const { width: sw } = display.workAreaSize;
   const ww = 320;
   const wh = 360;
   const x = Math.max(0, sw - ww - 24);
@@ -191,18 +224,24 @@ function createWidgetWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: false,
       preload: PRELOAD,
     },
   });
 
   widgetWindow.setAlwaysOnTop(true, "floating");
-  widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  try {
+    widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } catch (err) {
+    logCrash("widget workspaces", err);
+  }
 
   widgetWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
   });
 
+  attachCrashGuards(widgetWindow, "widget");
   widgetWindow.loadURL(`${appBaseUrl()}/widget`);
 
   widgetWindow.on("closed", () => {
@@ -242,6 +281,7 @@ async function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: false,
       preload: PRELOAD,
     },
   });
@@ -250,6 +290,8 @@ async function createWindow() {
     shell.openExternal(url);
     return { action: "deny" };
   });
+
+  attachCrashGuards(mainWindow, "main");
 
   if (isDev) {
     await mainWindow.loadURL("http://localhost:8080");
@@ -275,7 +317,13 @@ ipcMain.handle("widget:close", () => {
 });
 ipcMain.handle("widget:is-open", () => !!(widgetWindow && !widgetWindow.isDestroyed()));
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => createWindow()).catch((err) => {
+  logCrash("createWindow", err);
+  dialog.showErrorBox(
+    "Sentinel HQ no pudo abrir",
+    `${err && err.message ? err.message : err}\n\nDetalle en ${CRASH_LOG}`,
+  );
+});
 
 app.on("window-all-closed", () => {
   if (server) server.close();
@@ -283,5 +331,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow().catch((err) => logCrash("activate", err));
+  }
 });
