@@ -1,7 +1,7 @@
 {
   "name": "sentinel-hq",
   "productName": "SentinelHQ",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "private": true,
   "description": "Sentinel HQ — escritorio del CEO",
   "author": "Sentinel",
@@ -96,7 +96,7 @@
         }
       ],
       "executableName": "sentinel-hq",
-      "executableArgs": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--ozone-platform=x11"],
+      "executableArgs": ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
       "category": "Office",
       "maintainer": "Sentinel <sentinel@local>",
       "vendor": "Sentinel",
