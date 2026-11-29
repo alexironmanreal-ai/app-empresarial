@@ -28,8 +28,7 @@ set +a
 if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
   echo ""
   echo "Faltan VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY."
-  echo "npm run dev las tenia en un archivo que git no sube."
-  echo "Creá ~/app-empresarial/.env con estas dos líneas (las mismas de antes) y volvé a correr:"
+  echo "Creá ~/app-empresarial/.env con estas dos líneas y volvé a correr:"
   echo ""
   echo "  VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co"
   echo "  VITE_SUPABASE_ANON_KEY=tu-anon-key"
@@ -37,7 +36,12 @@ if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
   exit 1
 fi
 
-echo "==> Supabase se va a incluir en el instalador"
+mkdir -p "$HOME/.config/sentinel-hq"
+umask 077
+printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\n' "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY" > "$HOME/.config/sentinel-hq/supabase.env"
+chmod 600 "$HOME/.config/sentinel-hq/supabase.env"
+echo "==> Supabase guardado para la app instalada"
+
 echo "==> npm install"
 npm install
 
