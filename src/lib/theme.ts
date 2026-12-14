@@ -123,7 +123,7 @@ export const THEMES: ThemeDef[] = [
   },
 ];
 
-const STORAGE_KEY = "sentinel-hq-theme-v1";
+const STORAGE_KEY = "sentinel-hq-theme-v2";
 const DEFAULT_THEME: ThemeId = "sentinel";
 
 export function isThemeId(v: string): v is ThemeId {
