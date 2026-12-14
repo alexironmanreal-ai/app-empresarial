@@ -30,13 +30,13 @@ export type ThemeDef = {
 };
 
 export const THEMES: ThemeDef[] = [
-  // —— Básicos ——
   {
     id: "sentinel",
-    label: "Sentinel",
+    label: "Cristal",
     group: "basicos",
-    swatch: "#2f8f6a",
-    accent: "#2f8f6a",
+    swatch: "linear-gradient(135deg,#f4f1eb,#c4a484 55%,#e7e2da)",
+    accent: "#c4a484",
+    metallic: true,
   },
   {
     id: "azul",
@@ -73,7 +73,6 @@ export const THEMES: ThemeDef[] = [
     swatch: "#94a3b8",
     accent: "#94a3b8",
   },
-  // —— Metalizados ——
   {
     id: "graphite",
     label: "Grafito",
